@@ -17,6 +17,7 @@ internal sealed class BracketEditing : DocumentColorizingTransformer
 {
     private readonly TextEditor editor;
     private readonly Func<bool> autoCompleteEnabled;
+    private readonly Func<CurlyBraceStyle> braceStyle;
     private readonly bool useColors;
     private readonly List<GeneratedCloser> generated = new List<GeneratedCloser>();
     private BracketSyntax? analysis;
@@ -31,10 +32,11 @@ internal sealed class BracketEditing : DocumentColorizingTransformer
     /// Connects the editor coloring and bracket completion handlers.
     /// </summary>
     public BracketEditing(TextEditor editor, AppearanceSettings appearance,
-        Func<bool> autoCompleteEnabled, bool useColors)
+        Func<bool> autoCompleteEnabled, Func<CurlyBraceStyle> braceStyle, bool useColors)
     {
         this.editor = editor;
         this.autoCompleteEnabled = autoCompleteEnabled;
+        this.braceStyle = braceStyle;
         this.useColors = useColors;
 
         UpdateAppearance(appearance);
@@ -51,11 +53,13 @@ internal sealed class BracketEditing : DocumentColorizingTransformer
     public void UpdateAppearance(AppearanceSettings appearance)
     {
         bool dark = EditorPalette.IsDarkColor(appearance.GetPalette().Background);
+        // Alternate cool and warm colors. Blue and green are never adjacent,
+        // including when deep nesting wraps from the last color to the first.
         palette = dark
-            ? new Brush[] { MakeBrush(255, 211, 108), MakeBrush(214, 154, 255),
-                MakeBrush(112, 216, 239), MakeBrush(126, 220, 153) }
-            : new Brush[] { MakeBrush(135, 93, 0), MakeBrush(126, 45, 170),
-                MakeBrush(0, 102, 163), MakeBrush(30, 119, 64) };
+            ? new Brush[] { MakeBrush(103, 149, 255), MakeBrush(255, 211, 108),
+                MakeBrush(72, 214, 143), MakeBrush(232, 151, 215) }
+            : new Brush[] { MakeBrush(0, 65, 178), MakeBrush(135, 93, 0),
+                MakeBrush(0, 114, 66), MakeBrush(156, 42, 126) };
 
         unmatched = dark ? MakeBrush(255, 114, 121) : MakeBrush(198, 30, 43);
         functionBrush = AppearanceTheme.Brush(appearance.GetPalette().Function);
@@ -134,7 +138,7 @@ internal sealed class BracketEditing : DocumentColorizingTransformer
 
     private void TextEntering(object sender, TextCompositionEventArgs e)
     {
-        if (!autoCompleteEnabled() || editor.IsReadOnly || e.Text.Length != 1 ||
+        if (editor.IsReadOnly || e.Text.Length != 1 ||
             editor.TextArea.Selection is RectangleSelection)
             return;
 
@@ -145,7 +149,34 @@ internal sealed class BracketEditing : DocumentColorizingTransformer
 
         int start = editor.SelectionStart;
         int length = editor.SelectionLength;
-        if (!GetAnalysis().IsCodeAt(start))
+        BracketSyntax syntax = GetAnalysis();
+        if (!syntax.IsCodeAt(start))
+            return;
+
+        bool complete = autoCompleteEnabled();
+        CurlyBraceStyle style = braceStyle();
+        // Brace placement is independent of pair completion. Do not reformat
+        // selected code or paste operations; the original pair behavior remains.
+        if (typed == '{' && length == 0 && style != CurlyBraceStyle.Disabled)
+        {
+            BraceFormatting.Edit? edit = BraceFormatting.Plan(editor.Document.Text, start,
+                style, complete, editor.Options.IndentationSize, syntax);
+            if (edit != null)
+            {
+                using (editor.Document.RunUpdate())
+                {
+                    editor.Document.Replace(edit.Offset, edit.Length, edit.Text);
+                    if (edit.ClosingOffset.HasValue)
+                        TrackCloser(edit.Offset + edit.ClosingOffset.Value, '}');
+                    editor.Select(edit.Offset + edit.CaretOffset, 0);
+                }
+                editor.TextArea.Caret.BringCaretToView();
+                e.Handled = true;
+                return;
+            }
+        }
+
+        if (!complete)
             return;
 
         if (close == '\0')
@@ -158,11 +189,17 @@ internal sealed class BracketEditing : DocumentColorizingTransformer
             for (int i = 0; i < generated.Count; i++)
             {
                 GeneratedCloser closer = generated[i];
-                if (closer.Character != typed || closer.Anchor.Offset != start)
+                if (closer.Character != typed)
+                    continue;
+
+                int closingOffset = closer.Anchor.Offset;
+                if (closingOffset != start &&
+                    (typed != '}' || style == CurlyBraceStyle.Disabled ||
+                     !CanSkipFormattedCloser(start, closingOffset)))
                     continue;
 
                 generated.RemoveAt(i);
-                editor.Select(start + 1, 0);
+                editor.Select(closingOffset + 1, 0);
                 editor.TextArea.Caret.BringCaretToView();
                 e.Handled = true;
                 return;
@@ -176,14 +213,32 @@ internal sealed class BracketEditing : DocumentColorizingTransformer
         using (editor.Document.RunUpdate())
         {
             editor.Document.Replace(start, length, typed + selected + close);
-            TextAnchor anchor = editor.Document.CreateAnchor(start + length + 1);
-            anchor.MovementType = AnchorMovementType.AfterInsertion;
-            generated.Add(new GeneratedCloser(anchor, close));
+            TrackCloser(start + length + 1, close);
             editor.Select(start + 1, length);
         }
 
         editor.TextArea.Caret.BringCaretToView();
         e.Handled = true;
+    }
+
+    private void TrackCloser(int offset, char close)
+    {
+        TextAnchor anchor = editor.Document.CreateAnchor(offset);
+        anchor.MovementType = AnchorMovementType.AfterInsertion;
+        generated.Add(new GeneratedCloser(anchor, close));
+    }
+
+    private bool CanSkipFormattedCloser(int start, int closingOffset)
+    {
+        // A programmer typing a closing brace on an empty body line may
+        // step over the generated brace on the following line instead.
+        // Never skip across any source code or another closing bracket.
+        if (closingOffset <= start)
+            return false;
+
+        DocumentLine line = editor.Document.GetLineByOffset(start);
+        string whitespace = editor.Document.GetText(line.Offset, closingOffset - line.Offset);
+        return string.IsNullOrWhiteSpace(whitespace);
     }
 
     private sealed class GeneratedCloser

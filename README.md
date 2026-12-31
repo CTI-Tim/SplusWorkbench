@@ -2,7 +2,7 @@
 
 # Tims S+ WorkBench
 
-Version 0.4.9
+Version 0.4.13
 
 A standalone Windows editor and IDE for Crestron SIMPL+ programming, written in C# using WPF and AvalonEdit. It uses the compiler and help system that are already installed on your computer, so you can still compile and use your modules in SIMPL Windows.
 
@@ -24,7 +24,7 @@ I don't need my S+ editor to send emails, have an FTP client, or do a hundred ot
 
 Oh and yes I did leverage AI.  I am a control systems and embedded programmer NOT a desktop application programmer.  I dont have a clue how to write WPF or Avalonia interfaces and do not have time to figure out how to.  so I leveraged Claude to help me with that.   I checked the code, I understand what it wrote, and from reading what it created for the UI I am going to explore writing that stuff myself more at my own pace.
 
-Oh and most people will probably use the new Construct Simpl Plus Editor when it comes out.  Cool for them, I know it will be great,  I still want this because I want to code my own way and this fits my style better as well as my personal security and workflow better. If this helps you, Thank you for using it.
+Oh and most people will probably use the new Construct Simpl Plus Editor when it comes out.  Cool for them, I know it will be great,  I still want this because I want to code my own way and this fits my style better.
 
 ## Features
 
@@ -37,8 +37,10 @@ Oh and most people will probably use the new Construct Simpl Plus Editor when it
 - SIMPL+ syntax highlighting for keywords, data types, compiler directives, built-in functions, strings and comments.
 - Highlight user-defined function names and event handler identifiers wherever they are used in the current source file.
 - Treat everything between `#HELP_BEGIN` and `#HELP_END` as help text, not source code.
-- Matching colors for nested braces, parentheses and square brackets.
+- Matching colors for nested braces, parentheses and square brackets, with a contrasting blue, amber, green and magenta sequence.
 - Optional automatic closing of brackets and wrapping selected code in bracket pairs.
+- Optional K&R (same line) or Allman (next line) curly brace formatting as you type, independent of automatic bracket closing. Disabled by default.
+- Member completion when typing a period after a TCP_CLIENT, TCP_SERVER, UDP_SOCKET or user-defined structure variable. Supports indexed arrays, multiple declarations, local and global variables, and nested structure members declared in the same source file. Select a member with Enter or Tab. Turn it off under Preferences > Settings.
 - Line numbers, undo and redo, and go to a specific line.
 - Configurable tab size and optional vertical indentation guides.
 - Tools > Code Cleanup previews indentation and whitespace corrections, including compiler directives and global declarations. Choose formatting only or formatting and light syntax correction in Preferences > Settings. The syntax option can add a missing semicolon after a structure definition or an input, output or parameter declaration, including declarations spread across multiple lines. Approve the changes before applying them in one undoable operation.
@@ -46,6 +48,19 @@ Oh and most people will probably use the new Construct Simpl Plus Editor when it
 - Add Category picker for the SIMPL symbol tree categories, including custom category 46.
 - Preserve existing common source file encodings and line endings when saving.
 - Optional autosave for files that have already been named, with intervals of 1, 2, 5, 10, 15 or 30 minutes.
+
+### File picker and window placement
+
+WorkBench has its own file picker rather than using the old Windows file dialog. It follows the application theme, including imported Visual Studio colors when **Whole WorkBench** is selected. I really dont like the windows file picker as it can revert to the horrible one that has been lurking in windows cince Windows ME.
+
+- Open and save SIMPL+ files, import themes, browse for the Crestron compiler and help file, and select a template folder using the same file picker.
+- Back, forward, up and refresh navigation, plus direct path entry for local drives, mapped drives and UNC network shares.
+- Quick access to common folders, recent folders and user-defined favorites.
+- Compact file list with the S+ WorkBench icon on .usp and .usl files, Windows file-type icons for other extensions, and folder icons. Filter by type or name, sort by name, date modified, type or size, and select multiple files to open in separate tabs.
+- Create folders, choose the source file extension when saving, and confirm before replacing an existing file.
+- Remember the last browsed folder for each operation independently, even when the picker is canceled. Opening a module from Recent Files or File Explorer also updates the source Open location. Locations are written immediately and do not depend on closing the main editor.
+- Directory listings are read in the background. File-type icons are cached by extension rather than loading the actual files or their previews.
+- Remember the main window and file picker size and position between sessions, including the main window's maximized state. If the saved monitor is no longer connected or the saved position is not reachable, the window opens centered on the primary display.
 
 ### Look and feel
 
@@ -57,7 +72,7 @@ Oh and most people will probably use the new Construct Simpl Plus Editor when it
 
 Under Preferences > Look and Feel, import a Visual Studio theme and choose **Editor only** or **Whole WorkBench**. Editor only keeps the selected Light or Dark appearance for the rest of the application. Whole WorkBench uses supported interface colors from the theme and fills in missing colors using the editor palette. The preview shows the editor and a sample toolbar before you save. The selection is remembered between sessions.
 
-Use default colors removes the imported theme and restores the built-in appearance. Windows controls some elements, including native file dialogs and title bars, separately.
+Use default colors removes the imported theme and restores the built-in appearance. The custom file picker follows the application theme. Windows still controls native title bars and some system message boxes separately.
 
 ### Compiling SIMPL+ code
 
@@ -65,7 +80,7 @@ Use default colors removes the imported theme and restores the built-in appearan
 - Select any combination of 2-Series, 3-Series and 4-Series from the Target dropdown. Build and Rebuild compile all selected generations in a single compiler invocation.
 - Restore each module's previously compiled targets from its existing .ush header. New modules and modules without recognizable header metadata use the default compile targets from Preferences > Settings > Editor and build (4-Series by default).
 - Keep each open module's target selection independent; changing the toolbar does not change the global defaults.
-- Live compiler output in a collapsible Build Output panel at the bottom of the editor.
+- Live compiler output in a collapsible Build Output panel at the bottom of the editor. Copy Output copies the complete log to the clipboard for sharing or bug reports.
 - Color-coded build results: green for a clean build, red for errors, and orange-yellow for warnings. Repeated diagnostics across multiple compile targets count once. Multi-target builds include separate results for each generation, and the original compiler output is retained.
 - Option to automatically open the Build Output panel when compiling or leave it collapsed and show an animated progress bar.
 - Escape collapses Build Output from the source editor. Optional auto-collapse after a successful compile with a configurable delay of 0 to 60 seconds.
@@ -74,9 +89,13 @@ Use default colors removes the imported theme and restores the built-in appearan
 
 The total error and warning counts are for unique diagnostics, not the sum of the counts for each selected processor. If SPlusCC reports a total without enough individual messages to identify duplicates, WorkBench indicates that the unique count may be incomplete.
 
+SPlusCC can return exit code 116 when both 3-Series and 4-Series are selected for a module referencing a SIMPL# library, even though both targets report zero errors and warnings. WorkBench accepts this specific result only when both targets have complete, clean totals. It retains the actual exit code, runs API generation and still reports genuine failures. Other nonzero exit codes are not ignored.
+
 ### Help
 
 F1 opens the installed SIMPL+ Language Reference at the topic for the word under your cursor when a matching topic is found just like S+editor. The help viewer runs in a separate process so it does not block the editor. Pressing F1 again uses the same help window rather than opening a new one every time.
+
+F1 on TCP_CLIENT, TCP_SERVER or UDP_SOCKET opens the Direct Socket Access Functions Overview, which documents the native socket types and their members.
 
 The full SIMPL+ Language Reference is also available from the Help menu.
 
@@ -210,7 +229,7 @@ The editor uses [AvalonEdit](https://github.com/icsharpcode/AvalonEdit). I also 
 
 ## Reporting a problem
 
-This is an early version of the editor. If a compiler call, help lookup or something else does not work on your machine, please include the Workbench version, your Windows version, and the details of what you were doing when you report the issue on GitHub. For compiler problems, include the relevant Build Output.
+This is an early version of the editor. If a compiler call, help lookup or something else does not work on your machine, please include the Workbench version, your Windows version, and the details of what you were doing when you report the issue on GitHub. For compiler problems, use **Copy Output** in the Build Output panel to include the complete compiler output.
 
 Include any error messages that were displayed. Check file and folder names in your examples before posting them publicly.
 
@@ -221,6 +240,8 @@ Copyright (C) 2026 Tim Gray.
 Tims S+ WorkBench is an independent open source project released under the GNU General Public License, version 3 (GPL v3). See the [LICENSE](LICENSE) file for the full license.
 
 This project is not a Crestron product, and the GPL v3 license does not apply to the Crestron software, compiler, DLLs or documentation that it uses from your existing installation. Those remain subject to their respective licenses.
+
+This software is provided without warranty. See the GPL v3 license for the full terms.
 
 AvalonEdit, the .NET runtime and other third-party components retain their own licenses. Their notices are included in the [Licenses](Licenses/) folder.
 

@@ -5,7 +5,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using ICSharpCode.AvalonEdit;
-using Forms = System.Windows.Forms;
 
 namespace SPlusWorkbench;
 
@@ -14,6 +13,7 @@ namespace SPlusWorkbench;
 /// </summary>
 public partial class AppearanceWindow : Window
 {
+    private readonly WorkbenchSettings settings;
     private readonly AppearanceSettings draft;
     private readonly TextEditor preview;
     private bool initialized;
@@ -23,9 +23,10 @@ public partial class AppearanceWindow : Window
     /// <summary>
     /// Copies current settings into the temporary preview state.
     /// </summary>
-    public AppearanceWindow(AppearanceSettings current)
+    public AppearanceWindow(WorkbenchSettings settings)
     {
-        draft = current.Copy();
+        this.settings = settings;
+        draft = settings.Appearance.Copy();
         draft.Normalize();
         InitializeComponent();
 
@@ -112,15 +113,9 @@ public partial class AppearanceWindow : Window
 
     private void ImportClick(object sender, RoutedEventArgs e)
     {
-        using Forms.OpenFileDialog dialog = new Forms.OpenFileDialog
-        {
-            Filter = "Visual Studio colors (*.vssettings;*.vstheme)|*.vssettings;*.vstheme",
-            AutoUpgradeEnabled = false,
-            CheckFileExists = true,
-            RestoreDirectory = true
-        };
-
-        if (dialog.ShowDialog() != Forms.DialogResult.OK)
+        FilePickerWindow dialog = new FilePickerWindow(this, settings, "Theme", FilePickerMode.Open,
+            "Import Visual Studio theme", "Visual Studio colors (*.vssettings;*.vstheme)|*.vssettings;*.vstheme");
+        if (dialog.ShowDialog() != true)
             return;
 
         try

@@ -41,6 +41,15 @@
               </ComboBox>
             </StackPanel>
             <CheckBox x:Name="CloseBracketsBox" Content="Automatically close brackets" Margin="0,0,0,5"/>
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
+              <TextBlock Text="Curly brace style" VerticalAlignment="Center" Margin="0,0,10,0"/>
+              <ComboBox x:Name="BraceStyleBox" MinWidth="190">
+                <ComboBoxItem Content="Disabled"/>
+                <ComboBoxItem Content="K&amp;R (same line)"/>
+                <ComboBoxItem Content="Allman (next line)"/>
+              </ComboBox>
+            </StackPanel>
+            <CheckBox x:Name="MemberCompletionBox" Content="Show member completion after a period (.)" Margin="0,0,0,5"/>
             <TextBlock Text="Default compile targets" FontWeight="SemiBold" Margin="0,8,0,5"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
               <CheckBox x:Name="DefaultTarget2Box" Content="2-Series" Margin="0,0,16,0"/>

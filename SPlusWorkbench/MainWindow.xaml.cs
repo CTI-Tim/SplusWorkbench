@@ -94,6 +94,8 @@ public partial class MainWindow : Window
 
     private void MainWindowLoaded(object sender, RoutedEventArgs e)
     {
+        WindowPlacement.Restore(this, settings.MainWindowPlacement);
+
         // Apply the saved sizes again now that WPF knows the actual window size.
         ApplyOutputLayout();
         ApplyApiLayout();
@@ -143,6 +145,7 @@ public partial class MainWindow : Window
         outputCollapseTimer.Stop();
         autoSaveTimer.Stop();
         RememberOutputHeight();
+        settings.MainWindowPlacement = WindowPlacement.Capture(this) ?? settings.MainWindowPlacement;
         TrySaveSettings();
     }
 }

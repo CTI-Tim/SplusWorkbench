@@ -4,7 +4,6 @@ using System.Windows.Input;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.Win32;
 
 namespace SPlusWorkbench;
 
@@ -13,6 +12,7 @@ namespace SPlusWorkbench;
 /// </summary>
 public partial class PreferencesWindow : Window
 {
+    private readonly WorkbenchSettings settings;
     private readonly string originalCompiler;
     private readonly string originalHelp;
 
@@ -24,6 +24,13 @@ public partial class PreferencesWindow : Window
     public string HelpPath { get; private set; } = "";
 
     public bool CloseBrackets => CloseBracketsBox.IsChecked == true;
+    public bool ShowMemberCompletion => MemberCompletionBox.IsChecked == true;
+    public CurlyBraceStyle BraceStyle => BraceStyleBox.SelectedIndex switch
+    {
+        1 => CurlyBraceStyle.KAndR,
+        2 => CurlyBraceStyle.Allman,
+        _ => CurlyBraceStyle.Disabled
+    };
     public bool OpenBuildOutput => OpenOutputBox.IsChecked == true;
     public bool AutoCollapseBuildOutput => AutoCollapseOutputBox.IsChecked == true;
     public int BuildOutputCollapseSeconds { get; private set; } = 3;
@@ -39,6 +46,7 @@ public partial class PreferencesWindow : Window
     /// </summary>
     public PreferencesWindow(WorkbenchSettings settings, bool showInstallation = false)
     {
+        this.settings = settings;
         InitializeComponent();
         originalCompiler = settings.CompilerPath;
         originalHelp = settings.HelpPath;
@@ -54,6 +62,8 @@ public partial class PreferencesWindow : Window
         IndentationGuidesBox.IsChecked = settings.ShowIndentationGuides;
         CleanupModeBox.SelectedIndex = settings.CleanupCorrectSyntax ? 1 : 0;
         CloseBracketsBox.IsChecked = settings.AutoCloseBrackets;
+        MemberCompletionBox.IsChecked = settings.ShowMemberCompletion;
+        BraceStyleBox.SelectedIndex = (int)settings.BraceStyle;
         OpenOutputBox.IsChecked = settings.AutoOpenBuildOutput;
         OutputCollapseSecondsBox.Text = settings.BuildOutputCollapseSeconds.ToString();
         AutoCollapseOutputBox.IsChecked = settings.AutoCollapseBuildOutput;
@@ -165,13 +175,11 @@ public partial class PreferencesWindow : Window
 
     private void BrowseFolderClick(object sender, RoutedEventArgs e)
     {
-        OpenFolderDialog dialog = new OpenFolderDialog { Title = "Select SIMPL+ template folder" };
-        string current = TemplateFolderBox.Text.Trim();
-        if (Directory.Exists(current))
-            dialog.InitialDirectory = current;
-        if (dialog.ShowDialog(this) == true)
+        FilePickerWindow dialog = new FilePickerWindow(this, settings, "TemplateFolder", FilePickerMode.Folder,
+            "Select SIMPL+ template folder", initialDirectory: TemplateFolderBox.Text.Trim());
+        if (dialog.ShowDialog() == true)
         {
-            TemplateFolderBox.Text = dialog.FolderName;
+            TemplateFolderBox.Text = dialog.FileName;
             RefreshStartupTemplates();
         }
     }
@@ -184,15 +192,17 @@ public partial class PreferencesWindow : Window
 
     private void BrowseCompiler(object sender, RoutedEventArgs e)
     {
-        OpenFileDialog dialog = new OpenFileDialog { Filter = "SIMPL+ compiler|SPlusCC.exe|Applications|*.exe" };
-        if (dialog.ShowDialog(this) == true)
+        FilePickerWindow dialog = new FilePickerWindow(this, settings, "Compiler", FilePickerMode.Open,
+            "Select SIMPL+ compiler", "SIMPL+ compiler|SPlusCC.exe|Applications|*.exe");
+        if (dialog.ShowDialog() == true)
             CompilerBox.Text = dialog.FileName;
     }
 
     private void BrowseHelp(object sender, RoutedEventArgs e)
     {
-        OpenFileDialog dialog = new OpenFileDialog { Filter = "Windows help files|*.chm" };
-        if (dialog.ShowDialog(this) == true)
+        FilePickerWindow dialog = new FilePickerWindow(this, settings, "Help", FilePickerMode.Open,
+            "Select SIMPL+ help file", "Windows help files|*.chm");
+        if (dialog.ShowDialog() == true)
             HelpBox.Text = dialog.FileName;
     }
 

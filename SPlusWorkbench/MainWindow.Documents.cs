@@ -8,8 +8,6 @@ using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Editing;
 using ICSharpCode.AvalonEdit.Highlighting;
-using Microsoft.Win32;
-using Forms = System.Windows.Forms;
 
 namespace SPlusWorkbench;
 
@@ -19,6 +17,21 @@ public partial class MainWindow
     private bool BracketCompletionEnabled()
     {
         return settings.AutoCloseBrackets;
+    }
+
+    private bool MemberCompletionEnabled()
+    {
+        return settings.ShowMemberCompletion;
+    }
+
+    private void ReportMemberCompletion(string message)
+    {
+        StatusText.Text = message;
+    }
+
+    private CurlyBraceStyle CurrentBraceStyle()
+    {
+        return settings.BraceStyle;
     }
 
     private void NewDocument()
@@ -126,12 +139,13 @@ public partial class MainWindow
         AppearanceTheme.ApplyEditor(editor, settings.Appearance);
         ErrorLineNumberMargin errorMargin = ErrorLineNumberMargin.Install(editor, settings.Appearance);
         BracketEditing brackets = new BracketEditing(editor, settings.Appearance,
-            BracketCompletionEnabled, documentSyntax != null);
+            BracketCompletionEnabled, CurrentBraceStyle, documentSyntax != null);
         editor.Options.ConvertTabsToSpaces = true;
         editor.Options.IndentationSize = settings.TabSize;
         IndentationGuideRenderer indentationGuides = new IndentationGuideRenderer(editor, settings.ShowIndentationGuides, settings.Appearance);
         editor.Options.EnableHyperlinks = false;
         editor.Options.EnableEmailHyperlinks = false;
+        MemberCompletion members = new MemberCompletion(editor, MemberCompletionEnabled, ReportMemberCompletion);
 
         TabItem tab = new TabItem { Content = editor };
         TextBlock caption = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center };
@@ -145,7 +159,7 @@ public partial class MainWindow
         header.Children.Add(close);
         tab.Header = header;
 
-        DocumentTab document = new DocumentTab(file, editor, tab, caption, title, errorMargin, brackets, indentationGuides)
+        DocumentTab document = new DocumentTab(file, editor, tab, caption, title, errorMargin, brackets, indentationGuides, members)
         {
             Targets = CompilerTargets.ForModule(file.Path, settings.DefaultTargets)
         };
@@ -233,20 +247,13 @@ public partial class MainWindow
 
         if (saveAs || path == null)
         {
-            SaveFileDialog dialog = new SaveFileDialog
-            {
-                Filter = "SIMPL+ module (*.usp)|*.usp|SIMPL+ library (*.usl)|*.usl",
-                DefaultExt = ".usp", AddExtension = true, OverwritePrompt = true,
-                FileName = path == null ? document.UntitledName + ".usp" : Path.GetFileName(path)
-            };
-            if (path != null)
-            {
-                dialog.InitialDirectory = Path.GetDirectoryName(path);
-                if (Path.GetExtension(path).Equals(".usl", StringComparison.OrdinalIgnoreCase))
-                    dialog.FilterIndex = 2;
-            }
-
-            if (dialog.ShowDialog(this) != true)
+            int filterIndex = path != null && Path.GetExtension(path).Equals(".usl", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            FilePickerWindow dialog = new FilePickerWindow(this, settings, "SaveSource", FilePickerMode.Save,
+                "Save SIMPL+ file", "SIMPL+ module (*.usp)|*.usp|SIMPL+ library (*.usl)|*.usl",
+                initialDirectory: path == null ? null : Path.GetDirectoryName(path),
+                fileName: path == null ? document.UntitledName + ".usp" : Path.GetFileName(path),
+                defaultExtension: ".usp", filterIndex: filterIndex);
+            if (dialog.ShowDialog() != true)
                 return false;
             path = dialog.FileName;
         }
@@ -317,6 +324,7 @@ public partial class MainWindow
         if (!ConfirmClose(document))
             return;
 
+        document.Members.Close();
         openDocuments.Remove(document);
         Documents.Items.Remove(document.Tab);
         if (openDocuments.Count == 0)
@@ -414,14 +422,30 @@ public partial class MainWindow
 
     private void RememberRecentlyOpened(string path)
     {
+        // A history write failure is not a failure to open the source.
         try
         {
             RecentFileHistory.Record(path);
         }
         catch (Exception ex)
         {
-            // A failure to save history is not a failure to open the source.
             StatusText.Text = "File opened. Could not update recent files: " + ex.Message;
+        }
+
+        try
+        {
+            // Explorer and the Recent Files menu bypass the file picker.
+            // Start the next Open dialog in the source folder in that case too.
+            string? directory = Path.GetDirectoryName(path);
+            if (directory != null)
+            {
+                settings.PickerFolders["OpenSource"] = directory;
+                FilePickerHistory.Record("OpenSource", directory);
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "File opened. Could not update the last source folder: " + ex.Message;
         }
     }
 
@@ -460,26 +484,13 @@ public partial class MainWindow
     {
         try
         {
-            // Use the classic dialog to avoid modern shell preview handlers
-            // interfering with file selection on Windows 10.
-            string[] files;
-            using (Forms.OpenFileDialog dialog = new Forms.OpenFileDialog
-            {
-                Filter = "SIMPL+ files (*.usp;*.usl)|*.usp;*.usl",
-                Multiselect = true,
-                AutoUpgradeEnabled = false,
-                CheckFileExists = true,
-                RestoreDirectory = true
-            })
-            {
-                if (dialog.ShowDialog() != Forms.DialogResult.OK)
-                {
-                    return;
-                }
-                files = dialog.FileNames;
-            }
+            FilePickerWindow dialog = new FilePickerWindow(this, settings, "OpenSource", FilePickerMode.Open,
+                "Open SIMPL+ files", "SIMPL+ files (*.usp;*.usl)|*.usp;*.usl|All files|*",
+                multiselect: true);
+            if (dialog.ShowDialog() != true)
+                return;
 
-            foreach (string file in files)
+            foreach (string file in dialog.FileNames)
                 OpenDocument(file);
         }
         catch (Exception ex)
@@ -630,8 +641,12 @@ public partial class MainWindow
         if (Documents == null || !ReferenceEquals(e.Source, Documents))
             return;
 
-        if (ActiveDocument != null)
-            UpdateCaption(ActiveDocument);
+        DocumentTab? active = ActiveDocument;
+        foreach (DocumentTab document in openDocuments)
+            if (!ReferenceEquals(document, active))
+                document.Members.Close();
+        if (active != null)
+            UpdateCaption(active);
         RefreshTargetSelection();
         UpdatePosition();
     }

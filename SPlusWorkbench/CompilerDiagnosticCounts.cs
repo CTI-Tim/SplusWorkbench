@@ -9,6 +9,8 @@ namespace SPlusWorkbench;
 /// </summary>
 internal sealed class CompilerDiagnosticCounts
 {
+    private const int ObservedCombinedLibraryExitCode = 116;
+
     private static readonly CompileTargets[] Series =
     {
         CompileTargets.Series2, CompileTargets.Series3, CompileTargets.Series4
@@ -99,7 +101,8 @@ internal sealed class CompilerDiagnosticCounts
             return;
         }
 
-        if (CompilerService.IsError(line))
+        if (CompilerService.IsError(line) ||
+            Regex.IsMatch(line, @"^\s*(?:Unhandled exception|Fatal exception|Fatal)\b", RegexOptions.IgnoreCase))
         {
             // A failure notice can be a build summary after the last target.
             // It makes the build fail, but is not another source diagnostic.
@@ -107,6 +110,39 @@ internal sealed class CompilerDiagnosticCounts
             if (!MultipleTargets)
                 GetResult(currentTarget).Failed = true;
         }
+    }
+
+    /// <summary>
+    /// Determines build success without discarding the native exit code.
+    /// </summary>
+    public bool IsSuccessful(int exitCode, bool referencesSimplSharp)
+    {
+        if (HasErrors)
+            return false;
+        if (exitCode == 0)
+            return true;
+
+        // Reproduced outside WorkBench: SPlusCC returns 116 when building or
+        // rebuilding a SIMPL# module for both 3-Series and 4-Series, even
+        // when each target reports zero errors and zero warnings. Do not
+        // assume that 116 is generally a success code. Require the exact
+        // observed scenario and complete, clean totals from each target.
+        if (exitCode != ObservedCombinedLibraryExitCode || !referencesSimplSharp ||
+            selectedTargets != (CompileTargets.Series3 | CompileTargets.Series4) ||
+            Warnings != 0 || ErrorCountIncomplete || WarningCountIncomplete)
+            return false;
+
+        foreach (CompileTargets target in Series)
+        {
+            if (!selectedTargets.HasFlag(target))
+                continue;
+            if (!results.TryGetValue(target, out TargetResult? result) ||
+                !result.Started || result.Failed ||
+                result.ReportedErrors != 0 || result.ReportedWarnings != 0)
+                return false;
+        }
+
+        return true;
     }
 
     private TargetResult GetResult(CompileTargets target)
@@ -169,7 +205,7 @@ internal sealed class CompilerDiagnosticCounts
     /// Describes the results for each selected series. Never infer that an
     /// unreported target compiled successfully from a different target's result.
     /// </summary>
-    public List<string> DescribeTargets(int? exitCode)
+    public List<string> DescribeTargets(bool buildSucceeded)
     {
         List<string> lines = new List<string>();
         foreach (CompileTargets target in Series)
@@ -190,7 +226,7 @@ internal sealed class CompilerDiagnosticCounts
                 status = "Failed";
             else if (result.ReportedErrors > 0)
                 status = "Errors reported, target attribution unconfirmed";
-            else if (exitCode == 0 && !HasErrors)
+            else if (buildSucceeded && !HasErrors)
                 status = "Succeeded";
             else if (result.ReportedErrors == 0)
                 status = "No errors reported";

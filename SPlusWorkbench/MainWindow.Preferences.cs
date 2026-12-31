@@ -37,6 +37,8 @@ public partial class MainWindow
         }
 
         settings.AutoCloseBrackets = window.CloseBrackets;
+        settings.ShowMemberCompletion = window.ShowMemberCompletion;
+        settings.BraceStyle = window.BraceStyle;
         settings.AutoOpenBuildOutput = window.OpenBuildOutput;
         settings.AutoCollapseBuildOutput = window.AutoCollapseBuildOutput;
         settings.BuildOutputCollapseSeconds = window.BuildOutputCollapseSeconds;
@@ -119,7 +121,7 @@ public partial class MainWindow
 
     private void AppearanceClick(object sender, RoutedEventArgs e)
     {
-        AppearanceWindow window = new AppearanceWindow(settings.Appearance) { Owner = this };
+        AppearanceWindow window = new AppearanceWindow(settings) { Owner = this };
         if (window.ShowDialog() != true)
             return;
 

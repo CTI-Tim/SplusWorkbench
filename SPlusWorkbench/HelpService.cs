@@ -36,6 +36,9 @@ internal static class HelpService
         { "UNTIL", "DO_-_UNTIL" },
         { "RETURN", "Returning_a_Value" },
         { "STRUCTURE", "STRUCTURES" },
+        { "TCP_CLIENT", "Direct_Socket_Access_Functions_Overview" },
+        { "TCP_SERVER", "Direct_Socket_Access_Functions_Overview" },
+        { "UDP_SOCKET", "Direct_Socket_Access_Functions_Overview" },
         { "#HELP_BEGIN", "_HELP" },
         { "#HELP_END", "_HELP" }
     };

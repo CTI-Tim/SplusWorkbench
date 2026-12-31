@@ -2,7 +2,7 @@
 
 ## How to Use the WorkBench
 
-User guide for version 0.4.9
+User guide for version 0.4.13
 
 Tims S+ WorkBench is a free and open source alternative to the Crestron SIMPL+ code editor for Windows for certified programmers, CSP's, Dealers only.  if you cant download crestron software, then this is useless to you. The idea is to give the SIMPL+ programmer a more modern code editor without changing how SIMPL+ modules are compiled or how they are used in a Crestron program.
 
@@ -65,6 +65,11 @@ Save the new file with **Ctrl+S**. The Save dialog allows you to save it as a SI
 
 Select **File > Open...**, click **Open**, or press **Ctrl+O**. You can select one or more .usp or .usl files. Each file opens in a separate tab, so it is possible to have a module and the supporting SIMPL+ libraries open at the same time.
 
+The WorkBench file picker follows the current application theme (including imported themes applied to the whole WorkBench). Use Places to jump to local drives, common folders and recently used folders. Use Add favorite or Remove favorite to manage your own shortcuts. The path field accepts a full folder path, including a mapped drive or UNC network share. Enter a search term to filter the names in the current folder, click a column heading to sort, or use Ctrl/Shift to select multiple files. Use Alt+Left, Alt+Right and Alt+Up to navigate. The same picker is used for Save As, theme import and the installation and template folder settings. The file list uses compact rows, with the WorkBench icon next to .usp and .usl files and Windows file-type icons for other extensions. Each operation remembers its last browsed folder even if you cancel the picker. Opening a module from Recent Files or File Explorer also updates the source Open location. If a saved folder is unavailable, WorkBench tries recent source locations before falling back to Documents.
+
+WorkBench remembers the main window and file picker size and placement when closed. If a monitor has been disconnected or the saved position is no longer reachable, the window opens centered on the primary display.
+
+
 The **File > Recent files** menu keeps the last five unique files you opened, with the most recently opened file at the top. Opening a file that is already in that list moves it to the top rather than adding it a second time.
 
 If the file is already open in WorkBench, it switches to that tab rather than opening another copy of the file.
@@ -91,7 +96,7 @@ When WorkBench is launched with a filename, it opens that file instead of creati
 
 WorkBench recognizes SIMPL+ keywords, compiler directives, data types, strings, numbers, functions and comments. It also recognizes functions you define in your own code and identifiers used in event handlers, such as a digital input used in a PUSH event.
 
-Nested braces, parentheses and square brackets are colored to help you see which opening and closing brackets belong together.
+Nested braces, parentheses and square brackets are colored to help you see which opening and closing brackets belong together. The repeating color sequence is blue, amber, green and magenta, keeping blue and green separated at adjacent nesting levels.
 
 Everything inside a `#HELP_BEGIN` and `#HELP_END` block is treated like a comment. The editor does not try to interpret the module's help text as SIMPL+ code.
 
@@ -102,6 +107,69 @@ With automatic bracket closing enabled, typing an opening brace, parenthesis or 
 The editor can also display vertical indentation guides. These mark the indentation levels in the whitespace at the beginning of a line, making it easier to follow the scope of a function, event handler or nested statement.
 
 The tab size, indentation guides and automatic bracket closing are all configurable in Preferences.
+
+### Curly brace style
+
+Under **Preferences > Settings > Editor and build**, select **Curly brace style**.
+
+- **Disabled:** WorkBench does not automatically move or format curly braces. This is the default.
+- **K&R (same line):** The opening brace goes on the same line as the function, event handler or control statement.
+- **Allman (next line):** The opening brace goes on its own line, aligned with the preceding statement.
+
+For example, K&R:
+
+```c
+PUSH Button {
+    DoSomething();
+}
+```
+
+Allman:
+
+```c
+PUSH Button
+{
+    DoSomething();
+}
+```
+
+When automatic bracket closing is also enabled, typing an opening brace at the end of a code line creates the block, adds the closing brace and places the cursor on an indented line inside it. If automatic closing is disabled, WorkBench only positions the opening brace and leaves the closing brace to you.
+
+This applies to newly typed braces, not code that is already in the file. It does not reformat a selected block, a paste operation, a comment, a string or a module help block. The existing matching-pair option remains independent.
+
+### Member completion
+
+When you type a period after a variable declared as TCP_CLIENT, TCP_SERVER or UDP_SOCKET, WorkBench opens a list of the two native socket members.
+
+For example:
+
+```c
+TCP_CLIENT Client[1024];
+
+// Type Client. to choose one of the members below
+// SocketStatus (INTEGER)
+// SocketRxBuf  (STRING)
+```
+
+You can also use member completion on structures you define in your source file.
+
+```c
+STRUCTURE Player
+{
+    STRING Name[32];
+    INTEGER Score;
+};
+
+Player Players[10];
+```
+
+Typing `Players[1].` opens a list containing Name and Score. If a member has another structure as its type, you can type another period to see the members of that structure.
+
+Use the up and down arrows to select a member, then Enter or Tab to insert it. You can also type part of the name to filter the list, or press Esc to close the list without inserting anything.
+
+WorkBench reads the declarations in the current source file. It does not require a compile, an internet connection or the library API generator. It is not a full compiler or a C# IntelliSense engine and does not resolve declarations in other files or evaluate conditional compiler directives.
+
+To turn this feature off, go to **Preferences > Settings > Editor and build** and clear **Show member completion after a period (.)**.
 
 ### Finding and replacing text
 
@@ -201,7 +269,9 @@ For example, a missing semicolon is still one source code error even if two targ
 
 When the compiler identifies a source line with an error, its line number is highlighted in red and bold with a darker red background. Double-click an applicable diagnostic in Build Output to go to the source line. The error markers are cleared when you start the next compile.
 
-Click **Build Output** to expand or collapse the panel. If the cursor is in the source editor, pressing **Esc** also collapses it. The **Clear** button clears the displayed compiler output.
+Click **Build Output** to expand or collapse the panel. If the cursor is in the source editor, pressing **Esc** also collapses it. The **Clear** button clears the displayed compiler output. The **Copy Output** button copies the entire build log as plain text to the Windows clipboard, even lines that are not visible in the panel. If you use it while compiling, it copies the output received so far.
+
+There is one specific exception to treating a nonzero compiler exit code as a failed build. Crestron's compiler has been observed returning 116 when compiling a SIMPL# module for both 3-Series and 4-Series even when both targets report zero errors and warnings. WorkBench accepts that result only when both targets report complete, clean totals. The original exit code remains in Build Output.
 
 By default, the panel opens when a compile starts. You can disable that behavior and leave the panel collapsed, with an animated progress indicator in the build bar showing that the compiler is running. There is also an option to collapse the panel automatically after a successful compile.
 
@@ -284,7 +354,9 @@ Try Rebuild if the library was changed or the existing API file is out of date. 
 
 Place the cursor in a SIMPL+ keyword or function name and press **F1**. WorkBench attempts to open the matching topic in the installed Crestron SIMPL+ language reference.
 
-If a specific topic cannot be found, it opens the general reference instead. You can also open the reference directly using **Help > SIMPL+ language reference**.
+For TCP_CLIENT, TCP_SERVER and UDP_SOCKET, F1 opens the Direct Socket Access Functions Overview.
+
+If a specific topic cannot be found, use the general reference. You can also open the reference directly using **Help > SIMPL+ language reference**.
 
 The help viewer runs separately from WorkBench and is designed not to block the editor. WorkBench attempts to reuse the existing help viewer rather than opening another help instance every time you press F1.
 
@@ -306,6 +378,8 @@ Open **Preferences > Settings... > Editor and build**.
 | Show indentation guides | Displays vertical guides in leading whitespace to make indentation levels easier to follow. | On |
 | Code Cleanup | Selects formatting only or formatting and light syntax correction. | Formatting only |
 | Automatically close brackets | Inserts matching closing brackets and allows wrapping selected code with bracket pairs. | On |
+| Curly brace style | Selects K&R (same line), Allman (next line), or Disabled for new opening curly braces. Works independently of automatic bracket closing. | Disabled |
+| Show member completion after a period (.) | Displays the known members of socket variables and structures declared in the current source file. | On |
 | Default compile targets | Selects one or more of the 2-Series, 3-Series and 4-Series targets for new modules and modules without a recognized .ush target selection. | 4-Series |
 | Open build output when compiling | Expands Build Output at the beginning of a compile. Turn this off if you prefer to leave the panel collapsed and use the progress indicator. | On |
 | Auto-collapse build output after a successful compile | Automatically collapses the expanded output panel when compilation and any required API generation succeed. A failed compile or failed API generation prevents automatic collapse. A successful build with compiler warnings can still collapse. | Off |
@@ -387,7 +461,7 @@ If you choose **Editor only**, the imported colors are used for the code editor 
 
 If you choose **Whole WorkBench**, the application also uses colors from the imported theme for its menus, toolbar, tabs, panels, controls and application dialogs. When a theme does not specify a particular interface color, WorkBench derives suitable colors or uses its built-in defaults.
 
-Not every Visual Studio theme specifies the same set of colors, and Windows-controlled title bars and native dialogs may retain their system appearance. WorkBench imports supported color settings rather than attempting to reproduce the entire Visual Studio interface.
+Not every Visual Studio theme specifies the same set of colors, and Windows-controlled title bars and system message boxes may retain their system appearance. The custom file picker follows the WorkBench application theme. WorkBench imports supported color settings rather than attempting to reproduce the entire Visual Studio interface.
 
 ## Keyboard shortcuts
 

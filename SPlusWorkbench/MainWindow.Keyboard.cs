@@ -56,6 +56,16 @@ public partial class MainWindow
             }
         }
 
+        // Dismiss member completion before applying Escape to Build Output.
+        DocumentTab? active = ActiveDocument;
+        if (key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None &&
+            active?.Members.IsOpen == true)
+        {
+            active.Members.Close();
+            e.Handled = true;
+            return;
+        }
+
         // Escape in the source editing area closes only the output pane.
         // Do not intercept Escape in search boxes, menus or the API viewer.
         if (key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None &&

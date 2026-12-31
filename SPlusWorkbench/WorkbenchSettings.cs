@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Text.Json;
 
 namespace SPlusWorkbench;
@@ -27,6 +28,8 @@ public sealed class WorkbenchSettings
     public bool AutoCollapseBuildOutput { get; set; }
     public int BuildOutputCollapseSeconds { get; set; } = 3;
     public bool AutoCloseBrackets { get; set; } = true;
+    public bool ShowMemberCompletion { get; set; } = true;
+    public CurlyBraceStyle BraceStyle { get; set; } = CurlyBraceStyle.Disabled;
     public int TabSize { get; set; } = 4;
     public bool ShowIndentationGuides { get; set; } = true;
     public bool CleanupCorrectSyntax { get; set; }
@@ -51,6 +54,11 @@ public sealed class WorkbenchSettings
     public bool LibraryApiPanelCollapsed { get; set; }
     public double LibraryApiPanelWidth { get; set; } = 420;
     public double BuildOutputHeight { get; set; } = 165;
+    public SavedWindowPlacement? MainWindowPlacement { get; set; }
+    public SavedWindowPlacement? FilePickerPlacement { get; set; }
+    public Dictionary<string, string> PickerFolders { get; set; } = new Dictionary<string, string>();
+    public List<string> PickerFavoriteFolders { get; set; } = new List<string>();
+    public List<string> PickerRecentFolders { get; set; } = new List<string>();
     public AppearanceSettings Appearance { get; set; } = new AppearanceSettings();
 
     private static string SettingsFile => Path.Combine(
@@ -86,6 +94,11 @@ public sealed class WorkbenchSettings
         if (!CompilerTargets.IsValid(settings.DefaultTargets))
             settings.DefaultTargets = CompileTargets.Series4;
 
+        settings.PickerFolders ??= new Dictionary<string, string>();
+        settings.PickerFavoriteFolders ??= new List<string>();
+        settings.PickerFavoriteFolders.RemoveAll(string.IsNullOrWhiteSpace);
+        settings.PickerRecentFolders ??= new List<string>();
+        settings.PickerRecentFolders.RemoveAll(string.IsNullOrWhiteSpace);
         settings.Appearance ??= new AppearanceSettings();
         settings.Appearance.Normalize();
         if (!double.IsFinite(settings.BuildOutputHeight))
@@ -98,6 +111,9 @@ public sealed class WorkbenchSettings
 
         if (settings.BuildOutputCollapseSeconds < 0 || settings.BuildOutputCollapseSeconds > 60)
             settings.BuildOutputCollapseSeconds = 3;
+
+        if (!Enum.IsDefined(settings.BraceStyle))
+            settings.BraceStyle = CurlyBraceStyle.Disabled;
 
         if (settings.TabSize < 1 || settings.TabSize > 8)
             settings.TabSize = 4;

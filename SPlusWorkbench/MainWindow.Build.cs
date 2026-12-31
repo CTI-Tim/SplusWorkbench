@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -49,6 +50,7 @@ public partial class MainWindow
             return;
         }
 
+        document.Members.Close();
         // Keep this tab open and read-only until the compiler stops reading its source.
         building = true;
         TargetButton.IsChecked = false;
@@ -84,22 +86,37 @@ public partial class MainWindow
             int code = await CompilerService.BuildAsync(settings.CompilerPath, document.File.Path!, targets,
                 rebuild, ReceiveCompilerOutput);
 
-            // SPlusCC compiles the module but does not produce the editor's
-            // SIMPL# API browser files. Generate those with the installed
-            // Crestron header utility after a successful compile.
+            string source = document.Editor.Text;
+            bool referencesSimplSharp = false;
             bool apiSuccess = true;
-            if (code == 0 && !diagnostics.HasErrors)
+            try
+            {
+                referencesSimplSharp = LibraryApiFiles.ReferencedNames(source).Count > 0;
+            }
+            catch (Exception ex)
+            {
+                apiSuccess = false;
+                apiWarnings++;
+                AddOutput("API warning: Could not inspect library directives. " + ex.Message, null);
+            }
+
+            bool buildSucceeded = diagnostics.IsSuccessful(code, referencesSimplSharp);
+            if (buildSucceeded && code != 0)
+            {
+                AddOutput("Compiler returned exit code " + code +
+                    ", but both 3-Series and 4-Series reported zero errors and warnings. Build accepted.", null);
+            }
+
+            // The same success decision controls API generation, target
+            // results and auto-collapse, rather than checking the exit code
+            // independently at each step.
+            if (buildSucceeded && referencesSimplSharp)
             {
                 try
                 {
-                    string source = document.Editor.Text;
-                    if (LibraryApiFiles.ReferencedNames(source).Count > 0)
-                    {
-                        SetOutputSummary("Generating library APIs...", "WorkbenchText");
-                        apiSuccess = await LibraryApiGenerator.GenerateAsync(settings.CompilerPath,
-                            document.File.Path!, source, rebuild,
-                            ReceiveApiOutput);
-                    }
+                    SetOutputSummary("Generating library APIs...", "WorkbenchText");
+                    apiSuccess = await LibraryApiGenerator.GenerateAsync(settings.CompilerPath,
+                        document.File.Path!, source, rebuild, ReceiveApiOutput);
                 }
                 catch (Exception ex)
                 {
@@ -109,11 +126,10 @@ public partial class MainWindow
                 }
             }
 
-            bool buildSucceeded = code == 0 && !diagnostics.HasErrors;
             ShowBuildResult(buildSucceeded, diagnostics, apiSuccess, apiWarnings, code);
-            AddTargetResults(diagnostics, code);
+            AddTargetResults(diagnostics, buildSucceeded);
             string result = buildSucceeded
-                ? "Compiler finished (exit code 0)."
+                ? "Compiler finished (exit code " + code + ")."
                 : "Build failed (exit code " + code + ").";
 
             if (buildSucceeded || diagnostics.Errors > 0 || diagnostics.Warnings > 0 ||
@@ -125,8 +141,8 @@ public partial class MainWindow
                 result += " Some library APIs could not be generated.";
             AddOutput(result, null);
             StatusText.Text = result;
-            // Keep the pane available after errors, nonzero exit codes or a
-            // failure to generate a referenced library's API file.
+            // Keep the pane available after a failed compile or a failure
+            // to generate a referenced library's API file.
             safeToCollapse = buildSucceeded && apiSuccess;
         }
         catch (Exception ex)
@@ -134,7 +150,7 @@ public partial class MainWindow
             AddOutput("Unable to run compiler: " + ex.Message, null);
             StatusText.Text = "Build failed.";
             ShowBuildResult(false, diagnostics, true, apiWarnings, null);
-            AddTargetResults(diagnostics, null);
+            AddTargetResults(diagnostics, false);
         }
         finally
         {
@@ -210,13 +226,13 @@ public partial class MainWindow
         return FormatCount(count, label) + " identified";
     }
 
-    private void AddTargetResults(CompilerDiagnosticCounts diagnostics, int? exitCode)
+    private void AddTargetResults(CompilerDiagnosticCounts diagnostics, bool buildSucceeded)
     {
         if (!diagnostics.MultipleTargets)
             return;
 
         AddOutput("Target results (shared diagnostics count once in the build summary):", null);
-        foreach (string line in diagnostics.DescribeTargets(exitCode))
+        foreach (string line in diagnostics.DescribeTargets(buildSucceeded))
             AddOutput("  " + line, null);
         if (diagnostics.ErrorCountIncomplete || diagnostics.WarningCountIncomplete)
             AddOutput("Some compiler totals could not be matched to individual messages. Unique counts may be incomplete.", null);
@@ -325,6 +341,7 @@ public partial class MainWindow
         OutputSplitter.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         OutputList.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         ClearOutputButton.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        CopyOutputButton.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         OutputChevron.RenderTransform = new RotateTransform(collapsed ? 180 : 0, 4, 2);
         OutputToggle.ToolTip = collapsed ? "Show build output" : "Hide build output";
 
@@ -390,6 +407,31 @@ public partial class MainWindow
     }
 
     private void ClearOutputClick(object sender, RoutedEventArgs e) { if (!building) OutputList.Items.Clear(); }
+
+    private void CopyOutputClick(object sender, RoutedEventArgs e)
+    {
+        if (OutputList.Items.Count == 0)
+        {
+            StatusText.Text = "No build output to copy.";
+            return;
+        }
+
+        // Read the entire log rather than only the selected or visible lines.
+        // Copying during a build takes a snapshot of the output so far.
+        StringBuilder text = new StringBuilder();
+        foreach (OutputEntry entry in OutputList.Items)
+            text.AppendLine(entry.Text);
+
+        try
+        {
+            Clipboard.SetText(text.ToString());
+            StatusText.Text = "Build output copied to the clipboard.";
+        }
+        catch (Exception ex)
+        {
+            ShowError("Could not copy build output", ex);
+        }
+    }
 
     private void OutputDoubleClick(object sender, MouseButtonEventArgs e)
     {
